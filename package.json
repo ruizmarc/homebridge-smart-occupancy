@@ -2,7 +2,7 @@
   "name": "homebridge-smart-occupancy",
   "displayName": "Smart Occupancy Homebridge",
   "type": "module",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": false,
   "description": "Create flexible and customizable occupancy sensors for Homebridge with extra switches and triggers to control sensor and occupancy delay behavior.",
   "author": "ruizmarc",
@@ -35,7 +35,7 @@
   ],
   "main": "dist/index.js",
   "engines": {
-    "node": "^18.20.4 || ^20.18.0 || ^22.10.0 || ^24.0.0",
+    "node": "^18.20.4 || ^20.18.0 || ^22.10.0 || ^24.0.0 || ^26.0.0",
     "homebridge": "^1.8.0 || ^2.0.0"
   },
   "scripts": {
