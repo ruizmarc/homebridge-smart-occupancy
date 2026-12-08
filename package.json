@@ -2,7 +2,7 @@
   "name": "homebridge-smart-occupancy",
   "displayName": "Smart Occupancy Homebridge",
   "type": "module",
-  "version": "1.1.4",
+  "version": "1.2.0",
   "private": false,
   "description": "Create flexible and customizable occupancy sensors for Homebridge with extra switches and triggers to control sensor and occupancy delay behavior.",
   "author": "ruizmarc",
@@ -36,7 +36,7 @@
   "main": "dist/index.js",
   "engines": {
     "node": "^18.20.4 || ^20.18.0 || ^22.10.0 || ^24.0.0",
-    "homebridge": "^1.8.0 || ^2.0.0-beta.0"
+    "homebridge": "^1.8.0 || ^2.0.0"
   },
   "scripts": {
     "build": "rimraf ./dist && tsc",
@@ -45,20 +45,20 @@
     "watch": "npm run build && npm link && nodemon"
   },
   "dependencies": {
-    "homebridge-lib": "^7.2.0",
+    "homebridge-lib": "^9.0.1",
     "node-persist": "^4.0.4",
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.1",
-    "@types/node": "^24.1.0",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.2.0",
     "@types/node-persist": "^3.1.8",
-    "eslint": "^9.39.1",
-    "homebridge": "^2.0.0-beta.0",
-    "nodemon": "^3.1.11",
-    "rimraf": "^6.1.2",
+    "eslint": "^10.16.0",
+    "homebridge": "^2.4.0",
+    "nodemon": "^3.1.14",
+    "rimraf": "^6.1.3",
     "ts-node": "^10.9.2",
-    "typescript": "^5.9.3",
-    "typescript-eslint": "^8.49.0"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0"
   }
 }
