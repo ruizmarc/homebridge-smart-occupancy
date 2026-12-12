@@ -25,10 +25,10 @@ export class CancelDelayNotificationSwitchAccessory extends SwitchAccessory {
       )
       .subscribe(() => {
         if (!this.occupancySensorAccessory.occupancySensorState.occupied) {
-          this.log.debug(`${this.switchType}: ${this.switchConfig.name} received timer cancelled event, but sensor is not occupied, not action taken`);
+          this.log.debug('Received timer cancellation while occupancy is OFF; no action taken.');
           return;
         }
-        this.log.info(`${this.switchType}: ${this.switchConfig.name} received timer cancelled event`);
+        this.log.info('Received timer cancellation.');
         this.setStatus(true, { updateCharacteristic: true, triggerSwitchActions: true });
       });
   }
@@ -36,12 +36,12 @@ export class CancelDelayNotificationSwitchAccessory extends SwitchAccessory {
   protected triggerSwitchOnActions(): void {
     setTimeout(() => {
       this.setStatus(false, { updateCharacteristic: true, triggerSwitchActions: false });
-      this.log.info(`${this.switchType}: ${this.switchConfig.name} turned OFF, no action required`);
+      this.log.info('Turned OFF; no action required.');
     }, this.MANUAL_STATUS_CHANGE_TIMEOUT);
   }
 
   protected triggerSwitchOffActions(): void {
-    this.log.warn(`${this.switchType}: ${this.switchConfig.name} is OFF, no action taken`);
+    this.log.warn('Is OFF; no action taken.');
   }
 }
 

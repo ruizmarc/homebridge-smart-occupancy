@@ -4,7 +4,7 @@ import { SwitchAccessory } from './SwitchAccessory.js';
 export class MasterSwitchAccessory extends SwitchAccessory {
 
   protected triggerSwitchOnActions(): void {
-    this.log.info(`${this.switchType}: ${this.switchConfig.name} changed to ON`);
+    this.log.info('Changed to ON.');
     const allSwitches = this.occupancySensorAccessory.switches.values();
     this.occupancySensorAccessory.cancelCurrentUnoccupancyTimer();
     for (const switchAccessory of allSwitches) {
@@ -20,7 +20,7 @@ export class MasterSwitchAccessory extends SwitchAccessory {
   }
 
   protected triggerSwitchOffActions(): void {
-    this.log.info(`${this.switchType}: ${this.switchConfig.name} changed to OFF`);
+    this.log.info('Changed to OFF.');
     const allSwitches = this.occupancySensorAccessory.switches.values();
     this.occupancySensorAccessory.cancelCurrentUnoccupancyTimer();
     for (const switchAccessory of allSwitches) {

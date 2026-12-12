@@ -3,9 +3,9 @@ import { SwitchAccessory } from './SwitchAccessory.js';
 export class TriggerShutoffSwitchAccessory extends SwitchAccessory {
 
   protected triggerSwitchOnActions(): void {
-    this.log.info(`${this.switchType}: ${this.switchConfig.name} changed to ON.`);
+    this.log.info('Changed to ON.');
     setTimeout(() => {
-      this.log.info(`${this.switchType}: ${this.switchConfig.name} triggered. Cancelling unoccupy timer and turning off occupancy sensor.`);
+      this.log.info('Cancelling unoccupy timer and setting occupancy OFF.');
       this.occupancySensorAccessory.cancelCurrentUnoccupancyTimer();
       const allSwitches = this.occupancySensorAccessory.switches.values();
       for (const switchAccessory of allSwitches) {
@@ -19,7 +19,7 @@ export class TriggerShutoffSwitchAccessory extends SwitchAccessory {
   }
 
   protected triggerSwitchOffActions(): void {
-    this.log.info(`${this.switchType}: ${this.switchConfig.name} changed to OFF.`);
+    this.log.info('Changed to OFF.');
   }
 
 }

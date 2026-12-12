@@ -15,7 +15,7 @@ export class DisableOccupancySwitchAccessory extends SwitchAccessory {
   }
 
   protected triggerSwitchOffActions(): void {
-    this.log.info(`${this.switchType}: ${this.switchConfig.name} changed to OFF.`);
+    this.log.info('Changed to OFF.');
   }
 
 }

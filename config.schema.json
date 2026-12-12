@@ -30,15 +30,26 @@
               "items": [
                 {
                   "key": "sensors[].stayOccupiedDelay",
-                  "flex": "1 1 33%"
+                  "flex": "1 1 50%"
                 },
                 {
                   "key": "sensors[].stayOccupiedTimeout",
-                  "flex": "2 2 33%"
-                },
+                  "flex": "2 2 50%"
+                }
+              ]
+            },
+            {
+              "type": "div",
+              "displayFlex": true,
+              "flex-direction": "row",
+              "items": [
                 {
                   "key": "sensors[].newOccupancyTimeout",
-                  "flex": "3 3 33%"
+                  "flex": "1 1 50%"
+                },
+                {
+                  "key": "sensors[].newOccupancyCooldown",
+                  "flex": "2 2 50%"
                 }
               ]
             },
@@ -143,6 +154,13 @@
               "default": 0,
               "minimum": 0,
               "description": "Time in seconds to wait before being able to trigger a new occupancy event after the latest one. The first one will trigger immediately."
+            },
+            "newOccupancyCooldown": {
+              "title": "New Occupancy Cooldown",
+              "type": "number",
+              "default": 0,
+              "minimum": 0,
+              "description": "Time in seconds to wait after occupancy turns OFF before a new occupancy event can trigger. The first occupancy event is not delayed."
             },
             "progressiveDelay": {
               "title": "Progressive Delay",

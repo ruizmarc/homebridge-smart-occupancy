@@ -7,7 +7,7 @@ export class OccupancySwitchAccessory extends SwitchAccessory {
     if (this.shouldCancelTimer()) {
       this.occupancySensorAccessory.cancelCurrentUnoccupancyTimer();
       this.occupancySensorAccessory.updateStatusWithNewTriggerInfo(this.switchIdentifier, this.switchType);
-      this.log.info(`${this.switchType}: ${this.switchConfig.name} turned ON and keeping occupancy ON`);
+      this.log.info('Turned ON; keeping occupancy ON.');
       return;
     }
 
@@ -17,18 +17,25 @@ export class OccupancySwitchAccessory extends SwitchAccessory {
     }
 
     if (!this.enoughTimeHasPassedSinceLastTrigger()) {
-      this.log.info(`${this.switchType}: ${this.switchConfig.name} turned ON but not enough time has passed since last trigger. Ignoring action.`);
+      this.logNewOccupancyTimeoutRejection();
       setTimeout(() => this.setStatus(false, { updateCharacteristic: true, triggerSwitchActions: false }), this.MANUAL_STATUS_CHANGE_TIMEOUT);
       return;
     }
 
-    if (this.otherSwitchHasDisabledOccupancy()) {
-      this.log.debug(`${this.switchType}: Other switch has disabled occupancy, not changing occupancy status.`);
+    if (!this.enoughTimeHasPassedSinceLastUnoccupied()) {
+      this.logOccupancyCooldownRejection();
       setTimeout(() => this.setStatus(false, { updateCharacteristic: true, triggerSwitchActions: false }), this.MANUAL_STATUS_CHANGE_TIMEOUT);
       return;
     }
 
-    this.log.info(`${this.switchType}: ${this.switchConfig.name} turned ON, setting occupancy to ON`);
+    const occupancyDisablingSwitch = this.getOccupancyDisablingSwitch();
+    if (occupancyDisablingSwitch) {
+      this.log.debug(`Not changing occupancy: switch "${occupancyDisablingSwitch.switchIdentifier}" has disabled it.`);
+      setTimeout(() => this.setStatus(false, { updateCharacteristic: true, triggerSwitchActions: false }), this.MANUAL_STATUS_CHANGE_TIMEOUT);
+      return;
+    }
+
+    this.log.info('Turned ON; setting occupancy ON.');
     this.occupancySensorAccessory.setOccupancyStatus(true, { switchType: this.switchType, switchIdentifier: this.switchIdentifier });
   }
 

@@ -27,20 +27,20 @@ export class DelayProgressNotificationSwitchAccessory extends SwitchAccessory<No
       if (timerDurationSeconds && timerDurationSeconds < this.switchConfig.minimumNotificationTime) {
         return;
       }
-      this.log.debug(`${this.switchType}: ${this.switchConfig.name} will trigger after ${timerDurationSeconds} seconds`);
+      this.log.debug(`Will trigger after ${timerDurationSeconds}s.`);
       timer(timerDurationSeconds * 1000).pipe(
         takeUntil(
           this.occupancySensorAccessory.timerCancelled$
             .pipe(
               take(1),
               map((cancelledEvent) => {
-                this.log.debug(`${this.switchType}: ${this.switchConfig.name} timer cancelled`);
+                this.log.debug('Notification timer cancelled.');
                 return cancelledEvent;
               }),
             ),
         ),
       ).subscribe(() => {
-        this.log.info(`${this.switchType}: ${this.switchConfig.name} triggered after ${timerDurationSeconds} seconds`);
+        this.log.info(`Triggered after ${timerDurationSeconds}s.`);
         this.setStatus(true);
       });
     });
@@ -49,12 +49,12 @@ export class DelayProgressNotificationSwitchAccessory extends SwitchAccessory<No
   protected triggerSwitchOnActions(): void {
     setTimeout(() => {
       this.setStatus(false, { updateCharacteristic: true, triggerSwitchActions: false });
-      this.log.info(`${this.switchType}: ${this.switchConfig.name} turned OFF, no action required`);
+      this.log.info('Turned OFF; no action required.');
     }, this.MANUAL_STATUS_CHANGE_TIMEOUT);
   }
   
   protected triggerSwitchOffActions(): void {
-    this.log.warn(`${this.switchType}: ${this.switchConfig.name} is OFF, no action taken`);
+    this.log.warn('Is OFF; no action taken.');
   }
 }
 

@@ -23,7 +23,7 @@ export class PresenceSwitchAccessory extends SwitchAccessory {
         return;
       }
       this.setStatus(occupied, { updateCharacteristic: true, triggerSwitchActions: false });
-      this.log.debug(`${this.switchType}: ${this.switchConfig.name} occupancy status changed: ${occupied}, updating switch state`);
+      this.log.debug(`Occupancy changed to ${occupied ? 'ON' : 'OFF'}; updating switch state.`);
     });
   }
 
@@ -34,18 +34,25 @@ export class PresenceSwitchAccessory extends SwitchAccessory {
     }
 
     if (!this.enoughTimeHasPassedSinceLastTrigger()) {
-      this.log.info(`${this.switchType}: ${this.switchConfig.name} turned ON but not enough time has passed since last trigger. Ignoring action.`);
+      this.logNewOccupancyTimeoutRejection();
       setTimeout(() => this.setStatus(false, { updateCharacteristic: true, triggerSwitchActions: false }), this.MANUAL_STATUS_CHANGE_TIMEOUT);
       return;
     }
 
-    if (this.otherSwitchHasDisabledOccupancy()) {
-      this.log.debug(`${this.switchType}: Other switch has disabled occupancy, not changing occupancy status.`);
+    if (!this.enoughTimeHasPassedSinceLastUnoccupied()) {
+      this.logOccupancyCooldownRejection();
       setTimeout(() => this.setStatus(false, { updateCharacteristic: true, triggerSwitchActions: false }), this.MANUAL_STATUS_CHANGE_TIMEOUT);
       return;
     }
 
-    this.log.info(`${this.switchType}: ${this.switchConfig.name} turned ON, setting occupancy to ON`);
+    const occupancyDisablingSwitch = this.getOccupancyDisablingSwitch();
+    if (occupancyDisablingSwitch) {
+      this.log.debug(`Not changing occupancy: switch "${occupancyDisablingSwitch.switchIdentifier}" has disabled it.`);
+      setTimeout(() => this.setStatus(false, { updateCharacteristic: true, triggerSwitchActions: false }), this.MANUAL_STATUS_CHANGE_TIMEOUT);
+      return;
+    }
+
+    this.log.info('Turned ON; setting occupancy ON.');
     this.occupancySensorAccessory.setOccupancyStatus(true, { switchType: this.switchType, switchIdentifier: this.switchIdentifier });
   }
 
@@ -62,7 +69,7 @@ export class PresenceSwitchAccessory extends SwitchAccessory {
       && triggerSwitchIsMyself;
 
     if (shouldGoUnoccupied) {
-      this.log.info(`${this.switchType}: ${this.switchConfig.name} turned OFF, setting occupancy to OFF`);
+      this.log.info('Turned OFF; setting occupancy OFF.');
       this.occupancySensorAccessory.setOccupancyStatus(false, { switchType: this.switchType, switchIdentifier: this.switchIdentifier });
       return;
     }

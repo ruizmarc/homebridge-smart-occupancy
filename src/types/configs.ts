@@ -11,6 +11,7 @@ export interface OccupancySensorConfig {
     stayOccupiedDelay: number;
     stayOccupiedTimeout: number;
     newOccupancyTimeout: number;
+    newOccupancyCooldown?: number;
     progressiveDelay: number;
     progressionStart: number;
     progressionStep: number;

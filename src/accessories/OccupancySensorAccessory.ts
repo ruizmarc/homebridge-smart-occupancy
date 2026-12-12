@@ -1,4 +1,4 @@
-import { type CharacteristicValue, type Logging, type PlatformAccessory, type Service } from 'homebridge';
+import { type CharacteristicValue, type PlatformAccessory, type Service } from 'homebridge';
 import { filter, map, Observable, Subject, take, takeUntil, timer } from 'rxjs';
 
 import type { SmartOccupancyHomebridgePlatform } from '../platform.js';
@@ -7,6 +7,7 @@ import { SwitchAccessory } from './switches/SwitchAccessory.js';
 import { StorageLayer } from '../utils/StorageLayer.js';
 import { SwitchFactory } from './switches/SwitchFactory.js';
 import { VersionGetter } from '../utils/VersionGetter.js';
+import { createContextLogger, type ContextLogger } from '../utils/ContextLogger.js';
 
 interface OccupancySensorState {
   occupied: boolean;
@@ -14,6 +15,7 @@ interface OccupancySensorState {
   triggeredBySwitchIdentifier?: string;
   triggeredBySwitchType?: SwitchType;
   lastTriggeredAt?: string; // ISO date string,
+  lastUnoccupiedAt?: string; // ISO date string,
 }
 
 export class OccupancySensorAccessory {
@@ -23,7 +25,7 @@ export class OccupancySensorAccessory {
 
   public switches: Map<string, SwitchAccessory> = new Map();
 
-  private log: Logging;
+  private log: ContextLogger;
   private versionGetter: VersionGetter;
 
   private occupancyStatusSubject = new Subject<boolean>();
@@ -46,13 +48,14 @@ export class OccupancySensorAccessory {
     public readonly occupancySensorAccessory: PlatformAccessory,
     private readonly storage?: StorageLayer,
   ) {
-    this.log = platform.log;
-    this.versionGetter = VersionGetter.getInstance(this.log);
+    this.log = createContextLogger(platform.log, { sensor: occupancySensorConfig.name });
+    this.versionGetter = VersionGetter.getInstance(platform.log);
 
     this.occupancySensorState = {
       occupied: false,
       nextDelaySeconds: occupancySensorConfig.progressiveDelay ? occupancySensorConfig.progressionStart : occupancySensorConfig.stayOccupiedDelay,
       lastTriggeredAt: undefined,
+      lastUnoccupiedAt: undefined,
       triggeredBySwitchIdentifier: undefined,
       triggeredBySwitchType: undefined,
     };
@@ -63,11 +66,11 @@ export class OccupancySensorAccessory {
     this.initSensorState()
       .then(() => {
         this.initSwitchesState().catch((error) => {
-          this.log.error(`Failed to initialize switch states for ${occupancySensorConfig.name}:`, error);
+          this.log.error('Failed to initialize switch states:', error);
         });
       })
       .catch((error) => {
-        this.log.error(`Failed to initialize occupancy sensor status for ${occupancySensorConfig.name}:`, error);
+        this.log.error('Failed to initialize occupancy status:', error);
       });
 
     this.subscribeToOccupancyStatusChanges();
@@ -128,7 +131,7 @@ export class OccupancySensorAccessory {
 
     for (const registeredSwitchService of registeredSwitchServicesIdentifiersSet) {
       if (!currentSwitchIdentifiersSet.has(registeredSwitchService)) {
-        this.log.warn(`Switch service with identifier ${registeredSwitchService} not found in registered services, removing it now.`);
+        this.log.warn(`Removing stale switch service "${registeredSwitchService}".`);
         const serviceToRemove = currentRegisteredSwitchServicesMap.get(registeredSwitchService);
         if (!serviceToRemove) {
           continue;
@@ -136,7 +139,7 @@ export class OccupancySensorAccessory {
         this.occupancySensorAccessory.removeService(serviceToRemove);
         if (this.occupancySensorConfig.persistStatusAcrossReboots && this.storage) {
           this.storage.removeItem(registeredSwitchService).catch((error) => {
-            this.log.error(`Failed to remove persisted state for switch ${registeredSwitchService}:`, error);
+            this.log.error(`Failed to remove persisted state for switch "${registeredSwitchService}":`, error);
           });
         }
       }
@@ -147,17 +150,17 @@ export class OccupancySensorAccessory {
     if (this.occupancySensorConfig.persistStatusAcrossReboots && this.storage) {
       const persistedState = await this.storage.getItem<OccupancySensorState>(this.occupancySensorAccessory.UUID);
       if (!persistedState) {
-        this.log.warn(`No persisted state found for switch ${this.occupancySensorConfig.name}, initializing to OFF`);
+        this.log.warn('No persisted occupancy state found; initializing OFF.');
         this.setOccupancyStatus(false);
         return;
       }
       this.occupancySensorState = persistedState;
       this.occupancySensorService.updateCharacteristic(this.platform.Characteristic.OccupancyDetected, this.getOccupancyStatusCharacteristicValue());
-      this.log.info(`Occupancy sensor ${this.occupancySensorConfig.name} restored state: ${this.occupancySensorState.occupied}`);
+      this.log.info(`Restored occupancy state: ${this.occupancySensorState.occupied ? 'ON' : 'OFF'}.`);
       return;
     }
     if (this.occupancySensorConfig.alwaysBootAsOccupied) {
-      this.log.info(`Occupancy sensor ${this.occupancySensorConfig.name} initialized as ON`);
+      this.log.info('Initializing occupancy as ON.');
       this.setOccupancyStatus(true);
       return;
     }
@@ -192,7 +195,13 @@ export class OccupancySensorAccessory {
     triggeredBy: { switchType: SwitchType; switchIdentifier: string } | null = null,
     options: { updateAccessoryService?: boolean } = { updateAccessoryService: true },
   ) {
-    this.log.info('Setting occupancy status to:', occupied);
+    const wasOccupied = this.occupancySensorState.occupied;
+    if (wasOccupied !== occupied) {
+      const source = triggeredBy ? `switch "${triggeredBy.switchIdentifier}"` : 'internal action';
+      this.log.info(`Occupancy changed ${wasOccupied ? 'ON' : 'OFF'} → ${occupied ? 'ON' : 'OFF'} (source: ${source}).`);
+    } else {
+      this.log.debug(`Occupancy remains ${occupied ? 'ON' : 'OFF'}.`);
+    }
     if (occupied && !this.occupancySensorState.occupied) {
       this.updateNextDelayToUse();
     }
@@ -202,12 +211,15 @@ export class OccupancySensorAccessory {
       this.occupancySensorState.triggeredBySwitchIdentifier = triggeredBy?.switchIdentifier;
       this.occupancySensorState.lastTriggeredAt = new Date().toISOString();
     } else {
+      if (wasOccupied) {
+        this.occupancySensorState.lastUnoccupiedAt = new Date().toISOString();
+      }
       this.occupancySensorState.triggeredBySwitchType = undefined;
       this.occupancySensorState.triggeredBySwitchIdentifier = undefined;
     }
     if (this.occupancySensorConfig.persistStatusAcrossReboots && this.storage) {
       this.storage.setItem(this.occupancySensorAccessory.UUID, this.occupancySensorState).catch((error) => {
-        this.log.error(`Failed to persist occupancy sensor state for ${this.occupancySensorConfig.name}:`, error);
+        this.log.error('Failed to persist occupancy state:', error);
       });
     }
     if (options.updateAccessoryService) {
@@ -218,14 +230,14 @@ export class OccupancySensorAccessory {
 
   public startUnoccupyTimer() {
     this.cancelCurrentUnoccupancyTimer();
-    this.log.info(`Starting timer to unoccupy after delay: ${this.occupancySensorState.nextDelaySeconds} seconds`);
+    this.log.info(`Starting unoccupy timer (${this.occupancySensorState.nextDelaySeconds}s).`);
     this.timerToUnoccupy$ = timer(this.occupancySensorState.nextDelaySeconds * 1000);
     this.timerToUnoccupy$.pipe(
       takeUntil(this.timerCancelledSubject),
     )
       .subscribe(() => {
         this.timerToUnoccupy$ = undefined;
-        this.log.info('Timer finished, setting occupancy to OFF');
+        this.log.info('Unoccupy timer finished; setting occupancy OFF.');
         this.setOccupancyStatus(false, undefined, { updateAccessoryService: true });
         this.timerFinishedSubject.next(true);
       });
@@ -234,7 +246,7 @@ export class OccupancySensorAccessory {
 
   public cancelCurrentUnoccupancyTimer() {
     if (this.timerToUnoccupy$) {
-      this.log.info('Cancelling current unoccupy timer');
+      this.log.info('Cancelling unoccupy timer.');
       this.timerCancelledSubject.next(true);
       this.timerToUnoccupy$ = undefined;
     } else {
@@ -249,7 +261,7 @@ export class OccupancySensorAccessory {
     this.occupancySensorState.lastTriggeredAt = new Date().toISOString();
     if (this.occupancySensorConfig.persistStatusAcrossReboots && this.storage) {
       this.storage.setItem(this.occupancySensorAccessory.UUID, this.occupancySensorState).catch((error) => {
-        this.log.error(`Failed to persist occupancy sensor state for ${this.occupancySensorConfig.name}:`, error);
+        this.log.error('Failed to persist occupancy state:', error);
       });
     }
   }
@@ -295,7 +307,7 @@ export class OccupancySensorAccessory {
       if (!occupied) {
         return;
       }
-      this.log.debug(`Occupancy is on for ${this.occupancySensorConfig.name}, starting ${this.occupancySensorConfig.stayOccupiedTimeout} seconds timeout`);
+      this.log.debug(`Starting maximum occupied timeout (${this.occupancySensorConfig.stayOccupiedTimeout}s).`);
       timer(this.occupancySensorConfig.stayOccupiedTimeout * 1000).pipe(
         takeUntil(
           this.occupancyStatus$.pipe(
@@ -308,7 +320,7 @@ export class OccupancySensorAccessory {
           ),
         ),
       ).subscribe(() => {
-        this.log.info(`Stay occupied timeout reached, setting occupancy to OFF for ${this.occupancySensorConfig.name}`);
+        this.log.info('Maximum occupied timeout reached; setting occupancy OFF.');
         this.cancelCurrentUnoccupancyTimer();
         for (const switchAccessory of this.switches.values()) {
           if (switchAccessory.switchState.isOn) {

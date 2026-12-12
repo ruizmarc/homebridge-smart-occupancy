@@ -5,6 +5,7 @@ import { OccupancySensorConfig, SwitchConfig, SwitchType } from '../../types/con
 import { OccupancySensorAccessory } from './../OccupancySensorAccessory.js';
 import { StorageLayer } from '../../utils/StorageLayer.js';
 import { VersionGetter } from '../../utils/VersionGetter.js';
+import { createContextLogger, type ContextLogger } from '../../utils/ContextLogger.js';
 
 interface SwitchState {
   isOn: boolean;
@@ -35,13 +36,19 @@ export abstract class SwitchAccessory<CONFIG extends SwitchConfig = SwitchConfig
     protected readonly occupancySensorAccessory: OccupancySensorAccessory,
     protected readonly switchConfig: CONFIG,
     protected readonly sensorConfig: OccupancySensorConfig,
-    protected readonly log: Logging,
+    log: Logging,
     protected readonly storage?: StorageLayer,
   ) {
 
+    this.log = createContextLogger(log, {
+      sensor: sensorConfig.name,
+      switchType: switchConfig.type,
+      switchName: switchConfig.name,
+    });
+
     this.switchType = switchConfig.type;
     this.switchIdentifier = switchConfig.identifier ?? `${this.switchType}.${switchConfig.name}`;
-    this.versionGetter = VersionGetter.getInstance(this.log);
+    this.versionGetter = VersionGetter.getInstance(log);
 
     this.switchService = this.occupancySensorAccessory.occupancySensorAccessory.getService(this.switchIdentifier)
       ?? this.occupancySensorAccessory.occupancySensorAccessory.addService(this.platform.Service.Switch, switchConfig.name, this.switchIdentifier);
@@ -57,19 +64,21 @@ export abstract class SwitchAccessory<CONFIG extends SwitchConfig = SwitchConfig
       .onSet(this.handleOnSet.bind(this));
   }
 
+  protected readonly log: ContextLogger;
+
   public async initSwitchState() {
     if (!this.sensorConfig.persistStatusAcrossReboots || !this.storage) {
       this.switchService.updateCharacteristic(this.platform.Characteristic.On, this.getStatusCharacteristic());
-      this.log.debug(`${this.switchType}: Switch ${this.switchConfig.name} initialized without persisted state.`);
+      this.log.debug('Initialized without persisted state.');
       return;
     }
     const persistedState = await this.storage.getItem<SwitchState>(this.switchIdentifier);
     if (!persistedState) {
-      this.log.warn(`${this.switchType}: No persisted state found for switch ${this.switchConfig.name}, initializing to OFF`);
+      this.log.warn('No persisted state found; initializing OFF.');
       this.setStatus(false, { updateCharacteristic: true, triggerSwitchActions: false });
       return;
     }
-    this.log.info(`${this.switchType}: Switch ${this.switchConfig.name} initialized with persisted state:`, persistedState);
+    this.log.info('Initialized with persisted state:', persistedState);
     if (this.occupancySensorAccessory.occupancySensorState.occupied
       && this.occupancySensorAccessory.occupancySensorState.triggeredBySwitchType === this.switchType
       && this.occupancySensorAccessory.occupancySensorState.triggeredBySwitchIdentifier === this.switchIdentifier) {
@@ -85,12 +94,12 @@ export abstract class SwitchAccessory<CONFIG extends SwitchConfig = SwitchConfig
   }
 
   handleOnGet(): CharacteristicValue {
-    this.log.debug(`${this.switchType}: ${this.switchConfig.name} Triggered GET On`);
+    this.log.debug('Received GET On.');
     return this.getStatusCharacteristic();
   }
 
   handleOnSet(value: CharacteristicValue) {
-    this.log.debug(`${this.switchType}: ${this.switchConfig.name} Triggered SET On from ${this.getStatusCharacteristic()} to ${value}`);
+    this.log.debug(`Received SET On: ${this.switchState.isOn ? 'ON' : 'OFF'} → ${value ? 'ON' : 'OFF'}.`);
     this.setStatus(Boolean(value), { updateCharacteristic: false, triggerSwitchActions: true });
   }
 
@@ -99,15 +108,15 @@ export abstract class SwitchAccessory<CONFIG extends SwitchConfig = SwitchConfig
   }
 
   public setStatus(status: boolean, options: SetSwitchStatusOptions = { updateCharacteristic: true, triggerSwitchActions: true }) {
-    this.log.debug(`${this.switchType}: ${this.switchConfig.name} Setting switch status from ${this.getStatusCharacteristic()} to ${status}`);
+    this.log.debug(`Setting state ${this.switchState.isOn ? 'ON' : 'OFF'} → ${status ? 'ON' : 'OFF'}.`);
     if (this.switchState.isOn === status) {
-      this.log.debug(`${this.switchType}: ${this.switchConfig.name} Switch status is already ${status}, no action taken.`);
+      this.log.debug(`State is already ${status ? 'ON' : 'OFF'}; no action taken.`);
       return;
     }
     this.switchState.isOn = status;
     if (this.sensorConfig.persistStatusAcrossReboots && this.storage) {
       this.storage.setItem(this.switchIdentifier, this.switchState).catch((error) => {
-        this.log.error(`Failed to persist switch state for ${this.switchConfig.name}:`, error);
+        this.log.error('Failed to persist switch state:', error);
       });
     }
     if (options.updateCharacteristic) {
@@ -142,11 +151,11 @@ export abstract class SwitchAccessory<CONFIG extends SwitchConfig = SwitchConfig
 
   protected occupancyMightChange(): boolean {
     if (this.occupancySensorAccessory.occupancySensorState.occupied && this.switchState.isOn) {
-      this.log.debug(`${this.switchType}: Occupancy is already ON when switch ${this.switchConfig.name} turned ON.`);
+      this.log.debug('Occupancy is already ON.');
       return false;
     }
     if (!this.occupancySensorAccessory.occupancySensorState.occupied && !this.switchState.isOn) {
-      this.log.debug(`${this.switchType}: Occupancy is already OFF when switch ${this.switchConfig.name} turned OFF.`);
+      this.log.debug('Occupancy is already OFF.');
       return false;
     }
     return true;
@@ -161,6 +170,35 @@ export abstract class SwitchAccessory<CONFIG extends SwitchConfig = SwitchConfig
     const timeDifference = currentTime - lastTriggeredTime;
     const enoughTimeHasPassed = timeDifference >= ((this.sensorConfig.newOccupancyTimeout ?? 0) * 1000);
     return enoughTimeHasPassed;
+  }
+
+  protected logNewOccupancyTimeoutRejection(): void {
+    const timeoutSeconds = this.sensorConfig.newOccupancyTimeout ?? 0;
+    const lastTriggeredAt = this.occupancySensorAccessory.occupancySensorState.lastTriggeredAt;
+    const elapsedSeconds = lastTriggeredAt
+      ? Math.max(0, (Date.now() - new Date(lastTriggeredAt).getTime()) / 1000)
+      : timeoutSeconds;
+    const remainingSeconds = Math.max(0, timeoutSeconds - elapsedSeconds);
+    const timing = `${remainingSeconds.toFixed(1)}s remaining; configured ${timeoutSeconds}s`;
+    this.log.info(`Ignoring activation: minimum time between triggers has not elapsed (${timing}).`);
+  }
+
+  protected enoughTimeHasPassedSinceLastUnoccupied(): boolean {
+    const lastUnoccupiedAt = this.occupancySensorAccessory.occupancySensorState.lastUnoccupiedAt;
+    if (!lastUnoccupiedAt) {
+      return true;
+    }
+    return Date.now() - new Date(lastUnoccupiedAt).getTime() >= ((this.sensorConfig.newOccupancyCooldown ?? 0) * 1000);
+  }
+
+  protected logOccupancyCooldownRejection(): void {
+    const cooldownSeconds = this.sensorConfig.newOccupancyCooldown ?? 0;
+    const lastUnoccupiedAt = this.occupancySensorAccessory.occupancySensorState.lastUnoccupiedAt;
+    const elapsedSeconds = lastUnoccupiedAt
+      ? Math.max(0, (Date.now() - new Date(lastUnoccupiedAt).getTime()) / 1000)
+      : cooldownSeconds;
+    const remainingSeconds = Math.max(0, cooldownSeconds - elapsedSeconds);
+    this.log.info(`Ignoring activation: occupancy cooldown active (${remainingSeconds.toFixed(1)}s remaining; configured ${cooldownSeconds}s).`);
   }
 
   protected otherSwitchesAreBlockingUnoccupyChange(): boolean {
@@ -180,10 +218,10 @@ export abstract class SwitchAccessory<CONFIG extends SwitchConfig = SwitchConfig
     return blockingSwitchIsTurnedOn || prioritySwitchIsBlockingUnoccupy;
   }
 
-  protected otherSwitchHasDisabledOccupancy(): boolean {
+  protected getOccupancyDisablingSwitch(): SwitchAccessory | undefined {
     const switchAccessories = this.occupancySensorAccessory.switches;
     return Array.from(switchAccessories.values())
-      .some(switchAccessory => switchAccessory.switchState.isOn
+      .find(switchAccessory => switchAccessory.switchState.isOn
         && switchAccessory !== this
         && switchAccessory.switchType === SwitchType.DISABLE_OCCUPANCY_SWITCH);
   }
